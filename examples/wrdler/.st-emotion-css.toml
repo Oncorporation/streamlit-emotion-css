@@ -1,0 +1,63 @@
+# st-emotion-css config for Wrdler (Oncorporation/Wrdler).
+# Copy to the Wrdler repo root. It reproduces the 7 scenarios that
+# tools/check_emotion_css.py drove: initial, played, gameover, leaderboard,
+# weekly, hall, settings.
+#
+# Streamlit version change (upgrade OR downgrade), from the repo root:
+#   uv run st-emotion-css snapshot              # on the current version
+#   uv add streamlit==1.67.0                    # or back: uv add streamlit==1.68.0
+#   uv run st-emotion-css fix --dry-run
+#   uv run st-emotion-css fix --resnapshot
+#   uv run st-emotion-css recheck
+
+sources = ["wrdler/ui.py", "wrdler/ui_helpers.py"]
+# Wrdler's existing tags use --wrdler-css (new projects: --app-css).
+tag_prop = "--wrdler-css"
+map = "tools/emotion_css_map.json"
+
+[app]
+# Started from the repo root so .streamlit/config.toml (dark theme) applies.
+start = "uv run streamlit run app.py --server.headless true --server.port 8501"
+url = "http://localhost:8501"
+viewports = ["1280x900", "390x844"]
+# Wrdler's loading spinner / fade-in: wait while either is active.
+busy_selector = "#root.bw-spinner-active, #root.bw-fadein-prep"
+start_timeout = 180
+
+[[state]]
+name = "initial"
+description = "Fresh game board"
+
+[[state]]
+name = "played"
+description = "A few cells revealed and one guess submitted"
+steps = [
+  { click_all = ".st-key-cell_{r}_{c} button", ranges = { r = 6, c = 8 }, limit = 4, until = "[role=dialog]" },
+  { fill = ".st-key-guess_input input", text = "zzzz", press = "Enter", optional = true },
+  { wait = 2000 },
+]
+
+[[state]]
+name = "gameover"
+description = "Every cell revealed; game-over dialog open"
+steps = [
+  { click_all = ".st-key-cell_{r}_{c} button", ranges = { r = 6, c = 8 }, until = "[role=dialog]" },
+  { wait_for = "[role=dialog]", timeout = 15000 },
+  { wait = 2000 },
+]
+
+[[state]]
+name = "leaderboard"
+goto = "?page=today"
+
+[[state]]
+name = "weekly"
+goto = "?page=weekly"
+
+[[state]]
+name = "hall"
+goto = "?page=hall"
+
+[[state]]
+name = "settings"
+goto = "?page=settings"

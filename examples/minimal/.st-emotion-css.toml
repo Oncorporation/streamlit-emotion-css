@@ -1,0 +1,19 @@
+# Minimal example: run "st-emotion-css snapshot" from this folder.
+sources = ["app.py"]
+tag_prop = "--app-css"
+map = ".st-emotion-css/map.json"
+
+[app]
+start = "streamlit run app.py --server.headless true --server.port 8599"
+url = "http://localhost:8599"
+viewports = ["1280x900", "390x844"]
+
+[[state]]
+name = "load"
+
+[[state]]
+name = "details"
+steps = [
+  { click = ".st-key-details label" },
+  { wait_for = "[data-testid=stAlert]" },
+]

@@ -1,0 +1,49 @@
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "streamlit-emotion-css"
+version = "0.1.0"
+description = "Keep Streamlit .st-emotion-cache-* CSS selectors working across Streamlit version changes: inventory, live check, snapshot, fix, recheck."
+readme = "README.md"
+requires-python = ">=3.10"
+license = "Apache-2.0"
+license-files = ["LICENSE"]
+authors = [
+    {name = "Oncorporation", email = "support@oncorporation.com"}
+]
+keywords = ["streamlit", "css", "emotion", "playwright", "upgrade", "agent-skill"]
+classifiers = [
+    "Development Status :: 3 - Alpha",
+    "Environment :: Console",
+    "Intended Audience :: Developers",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.10",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Topic :: Software Development :: Quality Assurance",
+]
+dependencies = [
+    "tomli>=1.1; python_version < '3.11'",
+]
+
+[project.optional-dependencies]
+browser = ["playwright>=1.40"]
+test = ["pytest>=7"]
+
+[project.scripts]
+st-emotion-css = "st_emotion_css.cli:main"
+
+[project.urls]
+Homepage = "https://github.com/Oncorporation/streamlit-emotion-css"
+Repository = "https://github.com/Oncorporation/streamlit-emotion-css"
+Issues = "https://github.com/Oncorporation/streamlit-emotion-css/issues"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+markers = ["e2e: starts a real Streamlit app with Playwright (set ST_EMOTION_CSS_E2E=1)"]

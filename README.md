@@ -1,0 +1,117 @@
+# streamlit-emotion-css
+
+Keep Streamlit `.st-emotion-cache-*` CSS selectors working when you change Streamlit versions, whether you upgrade or downgrade.
+
+Streamlit's emotion-cache class hashes change between versions and with theme colors. If your custom CSS targets them, a version change silently breaks your layout. `st-emotion-css` is a small command-line tool, plus an agent skill, that does the following:
+
+- **inventory**: lists every active `.st-emotion-cache-*` rule in your sources (Python strings, `.css`, `.html`). It needs no browser.
+- **snapshot**: run this *before* a version change. It opens your app in Playwright, drives it through your named states and viewports, and records, for every hash, the element it styles: source file and line, hash, stable anchor, DOM path, state and viewport. The result is a JSON map you commit.
+- **fix**: run this *after* the version change. It re-finds each recorded element, reads its new hash, and rewrites the selector (and any tag) only when every element agrees on one new hash.
+- **check / recheck**: live-check the rules. `recheck` also flags every rule whose element was **not seen** in any state, so you can add the missing state.
+
+App-specific details live in one config file, `.st-emotion-css.toml`, which your coding agent fills in from your Streamlit code (see [the skill](skills/streamlit-emotion-css/SKILL.md)). The tool itself stays generic.
+
+## Install
+
+Install it into the **same environment as your app**. The hashes depend on the Streamlit version installed there, and the map records that version.
+
+```bash
+uv add --dev "streamlit-emotion-css[browser]"     # or: pip install "streamlit-emotion-css[browser]"
+uv run python -m playwright install chromium       # once
+```
+
+`inventory` works without the `[browser]` extra (Playwright). Python 3.10+.
+
+## Configure
+
+```bash
+uv run st-emotion-css init      # writes a starter .st-emotion-css.toml
+```
+
+```toml
+sources = ["app.py", "pages/*.py"]           # files whose CSS uses emotion-cache hashes
+tag_prop = "--app-css"                         # optional tag property (see the skill)
+map = ".st-emotion-css/map.json"
+
+[app]
+start = "streamlit run app.py --server.headless true --server.port 8501"
+url = "http://localhost:8501"
+viewports = ["1280x900", "390x844"]
+# busy_selector = ".my-spinner"               # optional: wait while this matches
+
+[[state]]                                      # "load" (just open the URL) is built in
+name = "load"
+
+[[state]]
+name = "settings_dialog"
+goto = "?page=settings"                        # query string, path, or full URL
+steps = [
+  { click = ".st-key-open_settings button" },
+  { wait_for = "[role=dialog]" },
+]
+```
+
+Steps are plain Playwright actions: `goto`, `click`, `click_all` (with `limit`, `until`, `delay`, and `ranges` for templates like `.st-key-cell_{r}_{c} button`), `fill` (`text`, `press`), `select` (`value`), `press`, `hover`, `wait_for`, `wait` (ms), and `scroll_to`. Any step accepts `optional = true` and `timeout`. If a step fails, the failure is noted against its state and that state's remaining steps are skipped.
+
+**Start or attach:** by default the tool runs `[app].start` from the config's folder, waits for `[app].url`, and stops the app afterwards. If you pass `--url`, use `--no-start`, or leave out `start`, it attaches to an app that is already running. If something already answers on the URL, it attaches instead of starting a second app.
+
+## Version change workflow (upgrade or downgrade)
+
+```bash
+# 1. On the CURRENT Streamlit version: map every hash to its element
+uv run st-emotion-css snapshot
+git add .st-emotion-css/map.json && git commit -m "emotion-css snapshot"
+
+# 2. Change Streamlit: upgrade...
+uv add "streamlit==1.68.0"
+#    ...or downgrade
+uv add "streamlit==1.67.0"
+
+# 3. Preview, then write the new hashes (and refresh the map for next time)
+uv run st-emotion-css fix --dry-run
+uv run st-emotion-css fix --resnapshot
+
+# 4. Recheck: live check, and flag rules whose element was never seen
+uv run st-emotion-css recheck
+```
+
+To go back, run the same steps in reverse. The refreshed map from step 3 is the snapshot for the next change.
+
+The fix report groups hashes as `changed`, `unchanged`, `ambiguous` (elements disagree; scope the rule by a stable parent), `unresolved` (the saved path no longer finds the element), `skipped` (recorded only in states you didn't run), `not seen` (never on screen during the snapshot), and `not_in_map` (hashes added since the snapshot). `--fix` replaces the old hash rather than keeping it as a fallback. Use the same theme (`.streamlit/config.toml`) and the same states for snapshot and fix.
+
+## Commands
+
+| Command | What it does |
+|---|---|
+| `st-emotion-css init [--force]` | Write a starter config |
+| `st-emotion-css inventory [--fail-on-untagged]` | List tagged and untagged hash rules (no browser) |
+| `st-emotion-css check` | Inventory, then check tagged rules in the live app |
+| `st-emotion-css recheck` | `check`, plus the **not seen** report |
+| `st-emotion-css snapshot [--map FILE]` | Map hashes to elements before a version change |
+| `st-emotion-css fix [--map FILE] [--dry-run] [--resnapshot]` | Rewrite changed hashes after a version change |
+
+Shared flags: `[paths...]`, `--files`, `--config`, `--tag-prop`, `--url`, `--no-start`, `--viewport 1280x900,390x844`, `--state a,b` (alias `--scenarios`; default: every configured state), `--timeout`, `--screenshots DIR`, and `--dump FILE`.
+
+The flag style of the original `tools/check_emotion_css.py` still works: `--inventory-only`, `--snapshot[=FILE]`, `--fix[=FILE]`, and no flag for a live check.
+
+**Exit codes:** 0 clean; 1 something flagged (untagged rules with `--fail-on-untagged`, missing tagged rules, an unmapped active rule after a snapshot, `ambiguous`/`unresolved`/`not_in_map` after a fix, or **not seen** rules on recheck); 2 setup errors (no files, bad config or map, the app didn't start, Playwright missing or failing).
+
+## Examples
+
+- [`examples/minimal`](examples/minimal): one rule and two states. `cd examples/minimal && st-emotion-css snapshot && st-emotion-css recheck`.
+- [`examples/wrdler`](examples/wrdler/.st-emotion-css.toml): the config for [Wrdler](https://huggingface.co/spaces/Surn/wrdler). It has 7 states (board, played, game over, leaderboards, settings), a spinner `busy_selector`, and the existing `--wrdler-css` tags.
+
+## For coding agents
+
+See [AGENTS.md](AGENTS.md) and [skills/streamlit-emotion-css/SKILL.md](skills/streamlit-emotion-css/SKILL.md).
+
+## Development
+
+```bash
+uv venv && uv pip install -e ".[test]" && uv run pytest
+# end-to-end (starts examples/minimal with Streamlit + Chromium):
+uv pip install -e ".[browser,test]" streamlit && uv run python -m playwright install chromium
+ST_EMOTION_CSS_E2E=1 uv run pytest tests/e2e
+```
+
+The code was extracted from Wrdler's `tools/check_emotion_css.py`. Licensed under [Apache-2.0](LICENSE).
