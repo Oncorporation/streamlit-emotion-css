@@ -176,7 +176,17 @@ def write_map(data: dict, path: Path) -> None:
     path.write_text(json.dumps(data, indent=2, sort_keys=True, ensure_ascii=False) + "\n", encoding="utf-8")
 
 
-def print_snapshot(data: dict, path: Path) -> None:
+def is_allowed(hashes, allowed) -> bool:
+    """True if a rule's selector hash list (as a set) is in ``known_not_seen``."""
+    return bool(allowed) and frozenset(hashes) in allowed
+
+
+def allowed_label(hashes, allowed) -> str:
+    """Report text for an allowlisted rule: its label, or ``allowed`` if it has none."""
+    return (allowed.get(frozenset(hashes)) if allowed else None) or "allowed"
+
+
+def print_snapshot(data: dict, path: Path, allowed=()) -> None:
     print(f"Snapshot written: {path}")
     print(f"Streamlit {data.get('streamlit_version')}, theme {data.get('theme_base')}, url {data.get('url')}")
     print(f"Scenarios: {', '.join(data['scenarios'])}; viewports: {', '.join(data['viewports'])}")
@@ -185,9 +195,19 @@ def print_snapshot(data: dict, path: Path) -> None:
     for r in data["rules"]:
         if r["status"] != "mapped":
             flag = " (unused)" if r["unused"] else ""
+            if not r["unused"] and r["status"] == "not_found" and is_allowed(r["hashes"], allowed):
+                flag = f" ({allowed_label(r['hashes'], allowed)})"
             print(f"  {status_label(r['status'])}{flag}  {r['path']}:{r['line']}  {' '.join('.' + h for h in r['hashes'])}")
 
 
-def snapshot_flagged(data: dict) -> bool:
-    """True if an active (not ``unused``) rule is ambiguous or not found."""
-    return any(r["status"] != "mapped" and not r["unused"] for r in data["rules"])
+def snapshot_flagged(data: dict, allowed=()) -> bool:
+    """True if an active (not ``unused``) rule is ambiguous or not found.
+
+    Not-found rules whose hash list is in *allowed* (``known_not_seen``) do not count.
+    """
+    return any(
+        r["status"] != "mapped"
+        and not r["unused"]
+        and not (r["status"] == "not_found" and is_allowed(r["hashes"], allowed))
+        for r in data["rules"]
+    )

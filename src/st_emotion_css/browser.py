@@ -414,7 +414,7 @@ def check_url(
     return result
 
 
-def print_check(result: dict) -> None:
+def print_check(result: dict, allowed=()) -> None:
     print()
     print(f"URL: {result['requested_url']}")
     if result["url"] != result["requested_url"]:
@@ -465,7 +465,9 @@ def print_check(result: dict) -> None:
             continue
         hashes = " ".join(f".{h}" for h in rec["hashes"])
         loc = f"  look {rec['location']}" if rec.get("location") else ""
-        print(f"  missing rule  {rec['path']}:{rec['line']}  {hashes}{loc}  {rec['tag']}")
+        key = frozenset(rec.get("selector_hashes") or rec["hashes"])
+        mark = f" ({(allowed.get(key) if allowed else None) or 'allowed'})" if allowed and key in allowed else ""
+        print(f"  missing rule{mark}  {rec['path']}:{rec['line']}  {hashes}{loc}  {rec['tag']}")
     print()
     unused_hashes = {h for r in unused_rules for h in r["hashes"]}
     print("Source .st-emotion-cache classes present in DOM:")

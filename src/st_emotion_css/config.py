@@ -33,7 +33,7 @@ from .steps import LOAD_SCENARIO, step_action
 
 CONFIG_NAME = ".st-emotion-css.toml"
 DEFAULT_URL = "http://localhost:8501"
-TOP_KEYS = {"sources", "tag_prop", "map", "app", "state"}
+TOP_KEYS = {"sources", "tag_prop", "map", "known_not_seen", "app", "state"}
 APP_KEYS = {"start", "url", "viewports", "busy_selector", "start_timeout"}
 STATE_KEYS = {"name", "goto", "steps", "description"}
 
@@ -55,6 +55,7 @@ class Config:
     busy_selector: str | None = None
     start_timeout: int = 120
     states: dict[str, dict] = field(default_factory=dict)
+    known_not_seen: dict[frozenset[str], str | None] = field(default_factory=dict)
 
 
 def find_config(start: Path) -> Path | None:
@@ -100,6 +101,25 @@ def parse_config(data: dict, root: Path, path: Path | None = None) -> Config:
         busy_selector=app.get("busy_selector") or None,
         start_timeout=int(app.get("start_timeout", 120)),
     )
+    known = data.get("known_not_seen") or []
+    if not isinstance(known, list):
+        raise ConfigError('known_not_seen must be a list, e.g. ["ig7yu6", { rule = "ckafi0 .v4979v", label = "..." }]')
+    for k in known:
+        label = None
+        if isinstance(k, dict):
+            unknown = set(k) - {"rule", "label"}
+            if unknown or not isinstance(k.get("rule"), str):
+                raise ConfigError('known_not_seen tables need rule = "..." and optionally label = "..."')
+            if "label" in k and not isinstance(k["label"], str):
+                raise ConfigError("known_not_seen label must be a string")
+            label = (k.get("label") or "").strip() or None
+            k = k["rule"]
+        if not isinstance(k, str):
+            raise ConfigError('known_not_seen entries must be strings or { rule = "...", label = "..." } tables')
+        hashes = frozenset(t.lstrip(".") for t in k.replace(",", " ").split())
+        if not hashes:
+            raise ConfigError("known_not_seen entries may not be empty")
+        cfg.known_not_seen[hashes] = label
     states = data.get("state") or []
     if not isinstance(states, list):
         raise ConfigError("use [[state]] tables for states")

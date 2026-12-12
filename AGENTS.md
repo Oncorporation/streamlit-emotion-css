@@ -7,6 +7,8 @@ Follow [skills/streamlit-emotion-css/SKILL.md](skills/streamlit-emotion-css/SKIL
 1. Install it into the app's own environment (`uv add --dev "streamlit-emotion-css[browser]"`) and run `st-emotion-css init`.
 2. Read the app's Streamlit code and fill in `.st-emotion-css.toml`: the `sources`, the `[app]` start command and URL, the `viewports`, and one `[[state]]` per page, dialog or mode that shows styled elements. Each state is a few plain Playwright steps. Don't record a walkthrough with codegen.
 3. Before any Streamlit version change (upgrade or downgrade), run `snapshot`. After it, run `fix --dry-run`, then `fix --resnapshot`, then `recheck`.
+   After changing the Streamlit version, update **every** pin so the deployed version matches the one the fix ran on: `pyproject.toml`/`uv.lock` (via `uv add streamlit==<version>`), `requirements.txt`, the `Dockerfile` or any other deployment pin. Check them with `grep -rn streamlit pyproject.toml requirements.txt Dockerfile`.
+   Reviewed not-seen rules can be listed in `known_not_seen` (optionally with a `label`) so they are reported but don't fail the run.
 4. Every **not seen** rule means a state is missing. Read the code to find what shows that element and add a state. You can inspect the live page with the Playwright MCP server. Then rerun.
 
 ## Working on this repo

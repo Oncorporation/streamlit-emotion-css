@@ -30,7 +30,16 @@ from .inventory import (
     print_inventory,
     resolve_sources,
 )
-from .snapshot import DEFAULT_MAP, DEFAULT_SNAPSHOT_VIEWPORTS, build_snapshot, print_snapshot, snapshot_flagged, write_map
+from .snapshot import (
+    DEFAULT_MAP,
+    DEFAULT_SNAPSHOT_VIEWPORTS,
+    build_snapshot,
+    allowed_label,
+    is_allowed,
+    print_snapshot,
+    snapshot_flagged,
+    write_map,
+)
 from .steps import LOAD_SCENARIO, parse_scenarios
 
 COMMANDS = ("init", "inventory", "check", "snapshot", "fix", "recheck")
@@ -161,6 +170,7 @@ def main(argv: list[str] | None = None) -> int:
         print(f"error: {exc}", file=sys.stderr)
         return 2
     set_project_root(cfg.root)
+    allowed = cfg.known_not_seen
     steps.configure(cfg.states, cfg.busy_selector)
     tag_prop = normalize_tag_prop(args.tag_prop or cfg.tag_prop or DEFAULT_TAG_PROP)
     is_live = args.command != "inventory"
@@ -225,7 +235,7 @@ def main(argv: list[str] | None = None) -> int:
         url, app_ctx = _app_context(args, cfg)
         try:
             with app_ctx:
-                return _run_live(args, url, sources, tag_prop, scenarios, viewports, snapshot_data, map_path)
+                return _run_live(args, url, sources, tag_prop, scenarios, viewports, snapshot_data, map_path, allowed)
         except AppStartError as exc:
             print(f"error: {exc}", file=sys.stderr)
             return 2
@@ -234,6 +244,18 @@ def main(argv: list[str] | None = None) -> int:
     untagged = [r for r in rules if not r["tagged"]]
     print_inventory([r for r in rules if r["tagged"]], untagged)
     return 1 if (args.fail_on_untagged and untagged) else 0
+
+
+def _report_allowed(data: dict, allowed) -> None:
+    """After a snapshot: list allowlist entries that match no not-seen rule (stale entries)."""
+    if not allowed:
+        return
+    not_seen = [r for r in data["rules"] if r["status"] == "not_found" and not r["unused"]]
+    allowed_rules = [r for r in not_seen if is_allowed(r["hashes"], allowed)]
+    print(f"Not seen (allowed): {len(allowed_rules)} of {len(not_seen)} not-seen active rules")
+    stale = [a for a in allowed if not any(frozenset(r["hashes"]) == a for r in not_seen)]
+    for a in stale:
+        print("  note: known_not_seen entry " + " ".join("." + h for h in sorted(a)) + " matches no not-seen active rule")
 
 
 def _inventory(sources: list[Path], tag_prop: str):
@@ -246,7 +268,9 @@ def _inventory(sources: list[Path], tag_prop: str):
     return all_rules, source_hashes
 
 
-def _run_live(args, url, sources, tag_prop, scenarios, viewports, snapshot_data, map_path) -> int:
+def _run_live(
+    args, url, sources, tag_prop, scenarios, viewports, snapshot_data, map_path, allowed=()
+) -> int:
     if args.command == "snapshot":
         try:
             data = build_snapshot(url, sources, tag_prop, scenarios, viewports, args.timeout)
@@ -257,8 +281,9 @@ def _run_live(args, url, sources, tag_prop, scenarios, viewports, snapshot_data,
             print(f"error: snapshot of {url} failed: {exc}", file=sys.stderr)
             return 2
         write_map(data, map_path)
-        print_snapshot(data, map_path)
-        return 1 if snapshot_flagged(data) else 0
+        print_snapshot(data, map_path, allowed)
+        _report_allowed(data, allowed)
+        return 1 if snapshot_flagged(data, allowed) else 0
 
     if args.command == "fix":
         snapshot_data = dict(snapshot_data)
@@ -300,8 +325,9 @@ def _run_live(args, url, sources, tag_prop, scenarios, viewports, snapshot_data,
                 return 2
             write_map(data, map_path)
             print()
-            print_snapshot(data, map_path)
-            flagged = snapshot_flagged(data)
+            print_snapshot(data, map_path, allowed)
+            _report_allowed(data, allowed)
+            flagged = snapshot_flagged(data, allowed)
         elif args.resnapshot and flagged:
             print("Skipped --resnapshot: resolve the flagged hashes first.")
         return 1 if flagged else 0
@@ -334,10 +360,14 @@ def _run_live(args, url, sources, tag_prop, scenarios, viewports, snapshot_data,
         except Exception as exc:
             print(f"error: failed to check {url}: {exc}", file=sys.stderr)
             return 2
-        print_check(result)
+        print_check(result, allowed)
         seen.update(result["source_present"])
         if result["missing_hashes"] and any(
-            r["tagged"] and not r.get("unused") and not r["any_present"] for r in result["rule_results"]
+            r["tagged"]
+            and not r.get("unused")
+            and not r["any_present"]
+            and not is_allowed(r.get("selector_hashes") or r["hashes"], allowed)
+            for r in result["rule_results"]
         ):
             status = 1
 
@@ -346,10 +376,16 @@ def _run_live(args, url, sources, tag_prop, scenarios, viewports, snapshot_data,
         print()
         print(f"Not seen (element never on screen in states {', '.join(scenarios)} at "
               f"{', '.join(_vp_label(v) for v in viewports)}): {len(not_seen)}")
+        unallowed = []
         for r in not_seen:
             hashes = " ".join(f".{h}" for h in r["selector_hashes"])
-            print(f"  not seen  {r['path']}:{r['line']}  {hashes}  selector: {r['selector']}")
-        if not_seen:
+            ok = is_allowed(r["selector_hashes"], allowed)
+            if not ok:
+                unallowed.append(r)
+            print(f"  {'not seen (' + allowed_label(r['selector_hashes'], allowed) + ')' if ok else 'not seen'}  {r['path']}:{r['line']}  {hashes}  selector: {r['selector']}")
+        if len(unallowed) < len(not_seen):
+            print(f"  ({len(not_seen) - len(unallowed)} allowed by known_not_seen in {CONFIG_NAME}; not counted)")
+        if unallowed:
             print("Read the code to find what shows each element and add a [[state]] for it, or mark the rule's tag "
                   "'unused' if its target is gone. Then rerun.")
             status = 1

@@ -11,6 +11,20 @@
 #   uv run st-emotion-css recheck
 
 sources = ["wrdler/ui.py", "wrdler/ui_helpers.py"]
+# Known not-seen rules: still listed as "not seen (<label>)" but do not fail
+# snapshot, fix --resnapshot, check or recheck. An entry matches a rule when it
+# lists exactly that rule's selector hashes (order and leading dots ignored).
+# Review each one: it may need a missing [[state]], or it may be a candidate
+# for deletion.
+known_not_seen = [
+  { rule = "ig7yu6", label = "previous version rule" },
+  { rule = "ckafi0 .v4979v", label = "previous version rule" },
+  { rule = "1tj828o", label = "previous version rule" },
+  { rule = "1hxuzh3", label = "previous version rule" },
+  { rule = "1n1mx2j .1tuyxh3", label = "previous version rule" },
+  { rule = "tqxvbr", label = "previous version rule" },
+]
+
 # Wrdler's existing tags use --wrdler-css (new projects: --app-css).
 tag_prop = "--wrdler-css"
 map = "tools/emotion_css_map.json"

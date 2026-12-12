@@ -66,6 +66,7 @@ git add .st-emotion-css/map.json && git commit -m "emotion-css snapshot"
 uv add "streamlit==1.68.0"
 #    ...or downgrade
 uv add "streamlit==1.67.0"
+#    Then update every other pin too (requirements.txt, Dockerfile, ...): see below.
 
 # 3. Preview, then write the new hashes (and refresh the map for next time)
 uv run st-emotion-css fix --dry-run
@@ -75,9 +76,26 @@ uv run st-emotion-css fix --resnapshot
 uv run st-emotion-css recheck
 ```
 
+After changing the Streamlit version, update **every** pin so the deployed version matches the one the fix ran on: `pyproject.toml`/`uv.lock` (via `uv add streamlit==<version>`), `requirements.txt`, the `Dockerfile` or any other deployment pin. Check them with `grep -rn streamlit pyproject.toml requirements.txt Dockerfile`.
+
 To go back, run the same steps in reverse. The refreshed map from step 3 is the snapshot for the next change.
 
 The fix report groups hashes as `changed`, `unchanged`, `ambiguous` (elements disagree; scope the rule by a stable parent), `unresolved` (the saved path no longer finds the element), `skipped` (recorded only in states you didn't run), `not seen` (never on screen during the snapshot), and `not_in_map` (hashes added since the snapshot). `--fix` replaces the old hash rather than keeping it as a fallback. Use the same theme (`.streamlit/config.toml`) and the same states for snapshot and fix.
+
+### Known not-seen rules (allowlist)
+
+Some active rules are known never to be on screen in the configured states, for example leftovers from an earlier Streamlit version. List them in `known_not_seen` so they don't fail `snapshot`, `fix --resnapshot`, `check` or `recheck`:
+
+```toml
+known_not_seen = [
+  "abc123",                                                     # plain string
+  { rule = "ckafi0 .v4979v", label = "previous version rule" }, # optional label
+]
+```
+
+- **Key:** an entry matches a rule when it lists exactly the hashes in that rule's selector. Order, leading dots and repeats don't matter, so `tqxvbr` matches a rule that uses `.tqxvbr` twice. A rule with two hashes needs both listed. One entry covers every rule with that hash list.
+- **Reports:** allowlisted rules still appear, as `not seen (allowed)` or `not seen (<label>)`, and `missing rule (<label>)` in the live check. `snapshot` prints how many not-seen rules were allowed, and notes any entry that matches no not-seen rule.
+- Rules tagged `unused` keep their current treatment. Ambiguous rules are never allowed away.
 
 ## Commands
 
