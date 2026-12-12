@@ -186,8 +186,8 @@ def allowed_label(hashes, allowed) -> str:
     return (allowed.get(frozenset(hashes)) if allowed else None) or "allowed"
 
 
-def print_snapshot(data: dict, path: Path, allowed=()) -> None:
-    print(f"Snapshot written: {path}")
+def print_snapshot(data: dict, path: Path, allowed=(), written: bool = True) -> None:
+    print(f"Snapshot written: {path}" if written else f"Snapshot (dry run, map not written): {path}")
     print(f"Streamlit {data.get('streamlit_version')}, theme {data.get('theme_base')}, url {data.get('url')}")
     print(f"Scenarios: {', '.join(data['scenarios'])}; viewports: {', '.join(data['viewports'])}")
     print("Hashes: " + ", ".join(f"{status_label(k)}={v}" for k, v in data["summary"]["hashes"].items()))
@@ -198,6 +198,30 @@ def print_snapshot(data: dict, path: Path, allowed=()) -> None:
             if not r["unused"] and r["status"] == "not_found" and is_allowed(r["hashes"], allowed):
                 flag = f" ({allowed_label(r['hashes'], allowed)})"
             print(f"  {status_label(r['status'])}{flag}  {r['path']}:{r['line']}  {' '.join('.' + h for h in r['hashes'])}")
+
+
+def refresh_static(data: dict, sources: list[Path], tag_prop: str) -> None:
+    """Update line numbers, tags and descriptions in *data* after the sources were edited (no browser)."""
+    rules = _load_rules(sources, tag_prop)
+    by_key: dict[tuple, list[dict]] = {}
+    for r in rules:
+        by_key.setdefault((r["path"], r["selector"]), []).append(r)
+    rule_keys: dict[str, list[str]] = {}
+    for entry in data["rules"]:
+        found = by_key.get((entry["path"], entry["selector"]))
+        if not found:
+            continue
+        r = found.pop(0)
+        entry["line"] = r["line"]
+        entry["tag"] = r.get("tag")
+        entry["unused"] = bool(r.get("unused"))
+        entry["description"] = rule_description(r, _text_for(r, sources))
+    data["rules"].sort(key=lambda d: (d["path"], d["line"], d["selector"]))
+    for entry in data["rules"]:
+        for h in entry["hashes"]:
+            rule_keys.setdefault(h, []).append(f"{entry['path']}:{entry['line']}")
+    for h, entry in data["hashes"].items():
+        entry["rules"] = sorted(set(rule_keys.get(h, [])))
 
 
 def snapshot_flagged(data: dict, allowed=()) -> bool:

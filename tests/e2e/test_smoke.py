@@ -84,3 +84,29 @@ def test_fix_repairs_a_stale_hash(app_dir):
     text = app.read_text()
     assert ".st-key-go .st-emotion-cache-15w91sy {" in text and '"app Primary button text .15w91sy @ .st-key-go"' in text
     assert run(app_dir, "recheck").returncode == 0
+
+def test_tag_lifecycle(app_dir):
+    """snapshot --tag adds a tag; fix keeps it; recheck --untag-confirmed removes it; the comment stays."""
+    app = app_dir / "app.py"
+    original = app.read_text()
+    app.write_text(original.replace('    --app-css: "app Primary button text .15w91sy @ .st-key-go";\n', ""))
+    assert "--app-css" not in app.read_text()
+    dry = run(app_dir, "snapshot", "--tag", "--dry-run")
+    assert dry.returncode == 0 and "Tags added: 1" in dry.stdout and "--app-css" not in app.read_text()
+    assert not (app_dir / ".st-emotion-css" / "map.json").exists()
+
+    snap = run(app_dir, "snapshot", "--tag")
+    assert snap.returncode == 0, snap.stdout
+    text = app.read_text()
+    assert '--app-css: "app Primary button text: bold and uppercase .15w91sy @ [data-testid=' in text
+    assert "Primary button text: bold and uppercase */" in text
+
+    dry = run(app_dir, "recheck", "--untag-confirmed", "--dry-run")
+    assert dry.returncode == 0 and "Tags removed: 1" in dry.stdout and "--app-css" in app.read_text()
+    done = run(app_dir, "recheck", "--untag-confirmed")
+    assert done.returncode == 0, done.stdout
+    assert "--app-css" not in app.read_text() and app.read_text().count(chr(10)) == original.count(chr(10)) - 1
+    assert "/* Primary button text: bold and uppercase */" in app.read_text()
+    inv = run(app_dir, "inventory", "--fail-on-untagged")
+    assert inv.returncode == 0 and "Confirmed in the map, tag removed: 1" in inv.stdout
+

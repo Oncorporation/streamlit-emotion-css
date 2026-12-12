@@ -32,8 +32,8 @@ Streamlit's emotion-cache class hashes change between versions, in both directio
 - Use `data-testid`, `st.container(key=...)` (`.st-key-*`), or your own classes from `st.html` wherever you can.
 - Only rules that can't be anchored that way keep `.st-emotion-cache-*` hashes.
 
-## 3. Tags (optional; useful in DevTools and for the live check)
-The snapshot map links rules to elements without tags, so tags are optional. If the project keeps them, add a CSS custom property to each hash rule; custom properties survive in the CSSOM. Write tags yourself. The tool never writes them, although `fix` updates the hash inside an existing tag. The property defaults to `--app-css`; set `tag_prop` in the config or pass `--tag-prop` (write `--tag-prop app-css` or `--tag-prop=--app-css`). Format:
+## 3. Tags (for humans) and the map (for the tool)
+The snapshot map links rules to elements, so the tool works without tags. Tags are for **humans** reading the code: a CSS custom property inside each hash rule (custom properties survive in the CSSOM). Use both. Lifecycle: `snapshot --tag` writes the tags before a version change, `fix` keeps their hashes current, and `recheck --untag-confirmed` removes each tag once its rule is confirmed on the new version, so the tags left in the code are the rules still needing a human look (see section 4). You can also write tags by hand. The property defaults to `--app-css`; set `tag_prop` in the config or pass `--tag-prop` (write `--tag-prop app-css` or `--tag-prop=--app-css`). Format:
 ```css
 --app-css: "<file>[ <description>] <hashes>[ @ <location>][ unused]";
 /* e.g. "ui .zvevec @ #main-anchor", "ui .14d5v98 unused" */
@@ -43,10 +43,11 @@ The snapshot map links rules to elements without tags, so tags are optional. If 
 - **Description:** reuse the existing comment for the style word for word. If the rule has no comment, add a short one above it first, then use it.
 - **`@ <location>`:** the nearest stable ancestor (`.st-key-*`, an anchor id, `[data-testid=...]` or a stable custom class), only as observed in the live DOM.
 - **`unused`:** marks a rule whose target no longer exists in the app. Confirm it across all states and viewports first. Leave the selectors in place until a separate cleanup.
-- `st-emotion-css inventory --fail-on-untagged` exits 1 until every active rule is tagged.
+- `st-emotion-css inventory` lists every active rule as tagged, previous-version comment (no tag), confirmed in the map (tag removed after confirmation) or **MISSED** (none of those). `--fail-on-untagged` exits 1 while any rule is missed; `snapshot --tag` fixes that.
+- **Previous-version comments are permanent.** For allowlisted not-seen rules, `snapshot --tag` writes `/* previous version rule: .abc123 */` directly above the rule, once. Never remove these comments or any other human comment; no command does.
 
 ## 4. Changing the Streamlit version: snapshot before, fix after (works for upgrades and downgrades)
-1. On the **current** version, run `uv run st-emotion-css snapshot`. The tool starts the app with `[app].start` (or attaches with `--url`/`--no-start`), visits every state at every viewport, and writes the map: for each hash, the source file and line, the matched elements with nearest stable anchor and short DOM path, state, viewport, description, Streamlit version and theme. Commit the map.
+1. On the **current** version, run `uv run st-emotion-css snapshot --tag` (add `--dry-run` first to see the diff; it writes neither sources nor map). It tags every untagged rule (format: `<file>[ <description>] <hashes>[ @ <location>]`; description = the comment above, word for word; allowlisted rules get their label) and then the tool starts the app with `[app].start` (or attaches with `--url`/`--no-start`), visits every state at every viewport, and writes the map: for each hash, the source file and line, the matched elements with nearest stable anchor and short DOM path, state, viewport, description, Streamlit version and theme. Commit the map.
 2. Read the **not seen** rules in the snapshot report. Each one is a rule whose element never appeared, so a state is probably missing. Read the code to find what shows that element (a dialog, a tab, a page, a game state) and add a `[[state]]` for it. Inspect the live page if needed, then rerun the snapshot. If the target is truly gone, tag the rule `unused` or plan to delete it.
 3. Change the version, for example an upgrade (`uv add "streamlit==1.68.0"`) or a downgrade (`uv add "streamlit==1.67.0"`). Keep the same `.streamlit/config.toml`.
    After changing the Streamlit version, update **every** pin so the deployed version matches the one the fix ran on: `pyproject.toml`/`uv.lock` (via `uv add streamlit==<version>`), `requirements.txt`, the `Dockerfile` or any other deployment pin. Check them with `grep -rn streamlit pyproject.toml requirements.txt Dockerfile`.
@@ -59,7 +60,7 @@ The snapshot map links rules to elements without tags, so tags are optional. If 
    - **skipped:** recorded only in states this run didn't visit. Rerun with those states (`--state a,b`).
 **Known not-seen rules:** if a not-seen rule is reviewed and accepted (for example a leftover from a previous Streamlit version), add it to `known_not_seen` in `.st-emotion-css.toml`. Use a plain string or `{ rule = "...", label = "previous version rule" }`. The entry lists exactly the hashes in that rule's selector. Allowlisted rules are still reported as `not seen (allowed)` or `not seen (<label>)`, but they don't fail `snapshot`, `fix --resnapshot`, `check` or `recheck`. Don't use the allowlist to hide a missing state you haven't looked into.
 
-6. Run `uv run st-emotion-css recheck` and the project's tests. `recheck` exits 1 on missing tagged rules or **not seen** rules.
+6. Run `uv run st-emotion-css recheck --untag-confirmed` (`--dry-run` previews) and the project's tests. It removes the tag of each rule confirmed present at its location, and keeps tags on not-seen, unused, allowlisted, ambiguous and unconfirmed rules. Then search the code for the tag property: each remaining tag is a rule a human should check. `recheck` still exits 1 on missing tagged rules or **not seen** rules.
 
 Notes: `fix` replaces the old hash rather than keeping it as a fallback, so the CSS targets the new version only. Use the same theme and state set for snapshot and fix. Exit codes: 0 clean; 1 flagged; 2 for missing files, a bad config or map, an app that failed to start, or Playwright errors. `snapshot` exits 0 when every active rule is mapped. `fix` exits 1 on any ambiguous, unresolved or not_in_map hash.
 

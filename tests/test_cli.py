@@ -37,7 +37,7 @@ def test_translate_legacy():
 def test_inventory_and_fail_on_untagged(project, capsys):
     assert cli.main(["inventory"]) == 0
     out = capsys.readouterr().out
-    assert "Tagged rules: 1" in out and "Untagged rules: 1" in out
+    assert "Tagged rules: 1" in out and "MISSED rules (no tag and no previous-version comment): 1" in out
     assert "old999" not in out
     assert cli.main(["inventory", "--fail-on-untagged"]) == 1
     assert cli.main(["--inventory-only", "--fail-on-untagged"]) == 1

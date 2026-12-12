@@ -13,6 +13,12 @@ from ._paths import project_root
 
 DEFAULT_TAG_PROP = "--app-css"
 
+# A plain CSS comment directly above an allowlisted (known not-seen) rule marks
+# it as accounted for, e.g. "/* previous version rule: .ig7yu6 */". These
+# comments are permanent: no command removes them.
+MARKER_LABEL = "previous version rule"
+MARKER_PHRASES = (MARKER_LABEL, "known not seen")
+
 
 # Hashes in a tag body or a selector: ".zvevec", ".1tj828o", ".1n6tfoc::before"
 HASH_IN_TAG_RE = re.compile(r"\.([A-Za-z0-9]+)(?=(?:$|\s|::|:|>|\[))")
@@ -237,7 +243,9 @@ def _css_regions(path: Path, text: str) -> list[tuple[int, str]]:
     return regions
 
 
-def extract_emotion_rules(path: Path, tag_prop: str, root: Path | None = None) -> list[dict]:
+def extract_emotion_rules(
+    path: Path, tag_prop: str, root: Path | None = None, markers=MARKER_PHRASES
+) -> list[dict]:
     """Return one record per active (non-commented) emotion-cache CSS rule."""
     text = path.read_text(encoding="utf-8")
     prop = normalize_tag_prop(tag_prop)
@@ -285,6 +293,7 @@ def extract_emotion_rules(path: Path, tag_prop: str, root: Path | None = None) -
                     "hashes": tag_hashes or hashes,
                     "selector_hashes": hashes,
                     "tagged": tag_match is not None,
+                    "marked": has_marker_above(text, sel_abs, markers),
                     "tag": tag,
                     "body": (fields.group("body") if tag_match and fields else tag),
                     "location": location,
@@ -312,7 +321,21 @@ def extract_source_hashes(path: Path) -> dict[str, list[int]]:
     return found
 
 
-def print_inventory(tagged: list[dict], untagged: list[dict]) -> None:
+def print_inventory(
+    tagged: list[dict],
+    untagged: list[dict],
+    confirmed: set | None = None,
+) -> list[dict]:
+    """Print the inventory; return the **missed** rules.
+
+    Every active rule is exactly one of: tagged; marked with a previous-version
+    comment (no tag); confirmed in the snapshot map (its tag was removed after
+    the rule was confirmed fixed); or MISSED (none of those).
+    """
+    confirmed_keys = set(confirmed or ())  # (path, selector) of rules the map lists as mapped
+    marked = [r for r in untagged if r.get("marked")]
+    confirmed_rules = [r for r in untagged if not r.get("marked") and (r["path"], r["selector"]) in confirmed_keys]
+    missed = [r for r in untagged if r not in marked and r not in confirmed_rules]
     print(f"Tagged rules: {len(tagged)}")
     by_file: dict[str, int] = {}
     unused_n = 0
@@ -326,22 +349,32 @@ def print_inventory(tagged: list[dict], untagged: list[dict]) -> None:
             extra.append(f"@ {rec['location']}")
         if rec.get("unused"):
             extra.append("unused")
+        if rec.get("marked"):
+            extra.append("previous-version comment")
         suffix = f"  {' '.join(extra)}" if extra else ""
         print(f"  {rec['path']}:{rec['line']}\t{hashes}{suffix}\t{rec['tag']}")
     if by_file:
         print("By file: " + ", ".join(f"{k}={v}" for k, v in by_file.items()))
     print(f"Unused: {unused_n}; with location: {sum(1 for r in tagged if r.get('location'))}")
     print()
-    print(f"Untagged rules: {len(untagged)}")
-    if untagged:
-        for rec in untagged:
+    print(f"Previous-version comment, no tag: {len(marked)}")
+    for rec in marked:
+        hashes = " ".join(f".{h}" for h in rec["selector_hashes"]) or "(none)"
+        print(f"  marked  {rec['path']}:{rec['line']}  {hashes}")
+    print(f"Confirmed in the map, tag removed: {len(confirmed_rules)}")
+    print()
+    print(f"MISSED rules (no tag and no previous-version comment): {len(missed)}")
+    if missed:
+        for rec in missed:
             hashes = " ".join(f".{h}" for h in rec["selector_hashes"]) or "(none)"
-            print(f"  untagged  {rec['path']}:{rec['line']}  {hashes}  selector: {rec['selector']}")
+            print(f"  MISSED  {rec['path']}:{rec['line']}  {hashes}  selector: {rec['selector']}")
     else:
         print("  (none)")
     print(
-        "Commented-out .st-emotion-cache rules are skipped and are not listed as untagged."
+        "Commented-out .st-emotion-cache rules are skipped. Tag a missed rule (snapshot --tag), "
+        "or mark it with a previous-version comment if it is a known not-seen rule."
     )
+    return missed
 
 
 def custom_classes(sources: list[Path]) -> list[str]:
@@ -356,6 +389,41 @@ def custom_classes(sources: list[Path]) -> list[str]:
                         continue
                     found.add(name)
     return sorted(found)
+
+
+def _comments_above(text: str, offset: int):
+    """Yield (start, end, content) of the comments directly above *offset*, nearest first.
+
+    Only whitespace may separate them from each other and from the rule.
+    """
+    pos = offset
+    while True:
+        before = text[:pos].rstrip()
+        if not before.endswith("*/"):
+            return
+        start = before.rfind("/*")
+        if start < 0:
+            return
+        yield start, len(before), before[start + 2 : -2]
+        pos = start
+
+
+def is_marker_comment(content: str, markers=MARKER_PHRASES) -> bool:
+    low = content.lower()
+    return any(m.lower() in low for m in markers)
+
+
+def has_marker_above(text: str, offset: int, markers=MARKER_PHRASES) -> bool:
+    """True if a previous-version marker comment sits directly above the rule at *offset*."""
+    return any(is_marker_comment(c, markers) for _s, _e, c in _comments_above(text, offset))
+
+
+def description_above(text: str, offset: int, markers=MARKER_PHRASES) -> str:
+    """The nearest human comment directly above *offset*, skipping marker comments."""
+    for _s, _e, content in _comments_above(text, offset):
+        if not is_marker_comment(content, markers):
+            return re.sub(r"\s+", " ", content).strip()
+    return ""
 
 
 def rule_description(rec: dict, text: str | None = None) -> str:
@@ -380,11 +448,7 @@ def rule_description(rec: dict, text: str | None = None) -> str:
             words.append(w)
         desc = " ".join(words).strip()
     if not desc and text is not None and rec.get("offset") is not None:
-        before = text[: rec["offset"]].rstrip()
-        if before.endswith("*/"):
-            start = before.rfind("/*")
-            if start >= 0:
-                desc = re.sub(r"\s+", " ", before[start + 2 : -2]).strip()
+        desc = description_above(text, rec["offset"])
     return desc
 
 

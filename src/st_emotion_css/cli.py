@@ -24,6 +24,7 @@ from .config import CONFIG_NAME, DEFAULT_URL, TEMPLATE, Config, ConfigError, loa
 from .fix import apply_fix, live_observer, plan_fix, print_fix
 from .inventory import (
     DEFAULT_TAG_PROP,
+    MARKER_PHRASES,
     extract_emotion_rules,
     extract_source_hashes,
     normalize_tag_prop,
@@ -37,10 +38,12 @@ from .snapshot import (
     allowed_label,
     is_allowed,
     print_snapshot,
+    refresh_static,
     snapshot_flagged,
     write_map,
 )
 from .steps import LOAD_SCENARIO, parse_scenarios
+from .tags import TagWriteError, add_tags, remove_tags
 
 COMMANDS = ("init", "inventory", "check", "snapshot", "fix", "recheck")
 CHECK_VIEWPORT = "1400x900"
@@ -85,7 +88,8 @@ def build_parser() -> argparse.ArgumentParser:
                         help=f"CSS custom property used as the tag (default: config tag_prop or {DEFAULT_TAG_PROP}). "
                         "Write --tag-prop app-css or --tag-prop=--app-css.")
     common.add_argument("--fail-on-untagged", action="store_true",
-                        help="Exit 1 if any active (non-commented) rule is untagged.")
+                        help="Exit 1 if any active (non-commented) rule is MISSED: no tag, no previous-version "
+                        "comment, and not confirmed (tag removed) in the map.")
 
     live = argparse.ArgumentParser(add_help=False)
     live.add_argument("--url", default=None,
@@ -114,12 +118,21 @@ def build_parser() -> argparse.ArgumentParser:
     sub = parser.add_subparsers(dest="command", metavar="COMMAND")
     p = sub.add_parser("init", help=f"Write a starter {CONFIG_NAME} in the current folder.")
     p.add_argument("--force", action="store_true", help="Overwrite an existing config.")
-    sub.add_parser("inventory", parents=[common], help="List every active hash rule, tagged or not (no browser).")
-    sub.add_parser("check", parents=[common, live], help="Inventory, then check tagged rules in the live app.")
-    sub.add_parser("recheck", parents=[common, live],
-                   help="Like check, and also flag rules whose element was never seen in any state.")
-    sub.add_parser("snapshot", parents=[common, live, mapf],
-                   help="Before a Streamlit version change: map each hash rule to its live elements.")
+    sub.add_parser("inventory", parents=[common, mapf],
+                   help="List every active hash rule: tagged, previous-version comment, confirmed, or MISSED (no browser).")
+    sub.add_parser("check", parents=[common, live, mapf], help="Inventory, then check tagged rules in the live app.")
+    p = sub.add_parser("recheck", parents=[common, live, mapf],
+                       help="Like check, and also flag rules whose element was never seen in any state.")
+    p.add_argument("--untag-confirmed", action="store_true",
+                   help="Remove the tag from each rule the live check confirms present at its location "
+                   "(keeps tags on not-seen, unused, allowlisted and ambiguous rules; never removes comments).")
+    p.add_argument("--dry-run", action="store_true", help="With --untag-confirmed: print the diff; write nothing.")
+    p = sub.add_parser("snapshot", parents=[common, live, mapf],
+                       help="Before a Streamlit version change: map each hash rule to its live elements.")
+    p.add_argument("--tag", action="store_true",
+                   help="After the snapshot, write a tag into every untagged active rule (and a previous-version "
+                   "comment above allowlisted not-seen rules).")
+    p.add_argument("--dry-run", action="store_true", help="With --tag: print the diff; write nothing (not even the map).")
     p = sub.add_parser("fix", parents=[common, live, mapf],
                        help="After a Streamlit version change: re-find mapped elements and rewrite changed hashes.")
     p.add_argument("--dry-run", action="store_true", help="Print the diff; write nothing.")
@@ -161,8 +174,14 @@ def main(argv: list[str] | None = None) -> int:
         return 2
     if args.command == "init":
         return cmd_init(args)
-    if (getattr(args, "dry_run", False) or getattr(args, "resnapshot", False)) and args.command != "fix":
-        parser.error("--dry-run and --resnapshot need fix")
+    if getattr(args, "resnapshot", False) and args.command != "fix":
+        parser.error("--resnapshot needs fix")
+    if getattr(args, "dry_run", False) and not (
+        args.command == "fix"
+        or (args.command == "snapshot" and args.tag)
+        or (args.command == "recheck" and args.untag_confirmed)
+    ):
+        parser.error("--dry-run needs fix, snapshot --tag, or recheck --untag-confirmed")
 
     try:
         cfg = load_config(args.config)
@@ -171,6 +190,7 @@ def main(argv: list[str] | None = None) -> int:
         return 2
     set_project_root(cfg.root)
     allowed = cfg.known_not_seen
+    markers = MARKER_PHRASES + tuple(label for label in cfg.known_not_seen.values() if label)
     steps.configure(cfg.states, cfg.busy_selector)
     tag_prop = normalize_tag_prop(args.tag_prop or cfg.tag_prop or DEFAULT_TAG_PROP)
     is_live = args.command != "inventory"
@@ -180,9 +200,7 @@ def main(argv: list[str] | None = None) -> int:
         return p if p.is_absolute() else cfg.root / p
 
     snapshot_data: dict | None = None
-    map_path: Path | None = None
-    if args.command in ("snapshot", "fix"):
-        map_path = resolve_map_path(args.map)
+    map_path: Path = resolve_map_path(args.map)
     if args.command == "fix":
         try:
             snapshot_data = json.loads(map_path.read_text(encoding="utf-8"))
@@ -235,15 +253,15 @@ def main(argv: list[str] | None = None) -> int:
         url, app_ctx = _app_context(args, cfg)
         try:
             with app_ctx:
-                return _run_live(args, url, sources, tag_prop, scenarios, viewports, snapshot_data, map_path, allowed)
+                return _run_live(args, url, sources, tag_prop, scenarios, viewports, snapshot_data, map_path, allowed, markers)
         except AppStartError as exc:
             print(f"error: {exc}", file=sys.stderr)
             return 2
 
-    rules, _src = _inventory(sources, tag_prop)
+    rules, _src = _inventory(sources, tag_prop, markers)
     untagged = [r for r in rules if not r["tagged"]]
-    print_inventory([r for r in rules if r["tagged"]], untagged)
-    return 1 if (args.fail_on_untagged and untagged) else 0
+    missed = print_inventory([r for r in rules if r["tagged"]], untagged, _map_rules(map_path, "mapped"))
+    return 1 if (args.fail_on_untagged and missed) else 0
 
 
 def _report_allowed(data: dict, allowed) -> None:
@@ -258,18 +276,27 @@ def _report_allowed(data: dict, allowed) -> None:
         print("  note: known_not_seen entry " + " ".join("." + h for h in sorted(a)) + " matches no not-seen active rule")
 
 
-def _inventory(sources: list[Path], tag_prop: str):
+def _map_rules(map_path: Path, status: str) -> set:
+    """(path, selector) of the rules the map lists with *status*; empty if there is no readable map."""
+    try:
+        data = json.loads(Path(map_path).read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return set()
+    return {(r["path"], r["selector"]) for r in data.get("rules", []) if r.get("status") == status}
+
+
+def _inventory(sources: list[Path], tag_prop: str, markers=MARKER_PHRASES):
     all_rules: list[dict] = []
     source_hashes: dict[str, list[int]] = {}
     for path in sources:
-        all_rules.extend(extract_emotion_rules(path, tag_prop))
+        all_rules.extend(extract_emotion_rules(path, tag_prop, markers=markers))
         for h, lines in extract_source_hashes(path).items():
             source_hashes.setdefault(h, []).extend(lines)
     return all_rules, source_hashes
 
 
 def _run_live(
-    args, url, sources, tag_prop, scenarios, viewports, snapshot_data, map_path, allowed=()
+    args, url, sources, tag_prop, scenarios, viewports, snapshot_data, map_path, allowed=(), markers=MARKER_PHRASES
 ) -> int:
     if args.command == "snapshot":
         try:
@@ -280,9 +307,26 @@ def _run_live(
         except Exception as exc:
             print(f"error: snapshot of {url} failed: {exc}", file=sys.stderr)
             return 2
-        write_map(data, map_path)
-        print_snapshot(data, map_path, allowed)
+        dry = bool(getattr(args, "dry_run", False))
+        if not dry:
+            write_map(data, map_path)
+        tag_result = None
+        if args.tag:
+            try:
+                tag_result = add_tags(sources, data, tag_prop, allowed, markers, dry)
+            except TagWriteError as exc:
+                print(f"error: {exc}", file=sys.stderr)
+                return 2
+            if not dry and tag_result[1]:
+                refresh_static(data, sources, tag_prop)  # line numbers moved
+                write_map(data, map_path)
+        print_snapshot(data, map_path, allowed, written=not dry)
         _report_allowed(data, allowed)
+        if tag_result is not None:
+            diff, stats = tag_result
+            print()
+            print(f"Tags added: {stats.get('tags', 0)}; previous-version comments added: {stats.get('markers', 0)}")
+            _print_diff(diff, dry)
         return 1 if snapshot_flagged(data, allowed) else 0
 
     if args.command == "fix":
@@ -333,12 +377,13 @@ def _run_live(
         return 1 if flagged else 0
 
     # check / recheck
-    all_rules, source_hashes = _inventory(sources, tag_prop)
+    all_rules, source_hashes = _inventory(sources, tag_prop, markers)
     tagged = [r for r in all_rules if r["tagged"]]
     untagged = [r for r in all_rules if not r["tagged"]]
-    print_inventory(tagged, untagged)
-    status = 1 if (args.fail_on_untagged and untagged) else 0
+    missed = print_inventory(tagged, untagged, _map_rules(map_path, "mapped"))
+    status = 1 if (args.fail_on_untagged and missed) else 0
     seen: set[str] = set()
+    confirmed: set[tuple[str, int]] = set()
     for vp in viewports:
         multi = len(viewports) > 1
         try:
@@ -362,6 +407,7 @@ def _run_live(
             return 2
         print_check(result, allowed)
         seen.update(result["source_present"])
+        confirmed.update((r["path"], r["line"]) for r in result["rule_results"] if r.get("any_present"))
         if result["missing_hashes"] and any(
             r["tagged"]
             and not r.get("unused")
@@ -389,4 +435,41 @@ def _run_live(
             print("Read the code to find what shows each element and add a [[state]] for it, or mark the rule's tag "
                   "'unused' if its target is gone. Then rerun.")
             status = 1
+
+    if args.command == "recheck" and args.untag_confirmed:
+        dry = bool(args.dry_run)
+        ambiguous = _map_rules(map_path, "ambiguous")
+        remove: set[tuple[str, int]] = set()
+        kept = {"not seen at its location": 0, "unused": 0, "allowlisted": 0, "ambiguous in the map": 0}
+        for r in tagged:
+            key = (r["path"], r["line"])
+            if r.get("unused"):
+                kept["unused"] += 1
+            elif is_allowed(r["selector_hashes"], allowed):
+                kept["allowlisted"] += 1
+            elif (r["path"], r["selector"]) in ambiguous:
+                kept["ambiguous in the map"] += 1
+            elif key in confirmed:
+                remove.add(key)
+            else:
+                kept["not seen at its location"] += 1
+        try:
+            diff, stats = remove_tags(sources, remove, tag_prop, markers, dry)
+        except TagWriteError as exc:
+            print(f"error: {exc}", file=sys.stderr)
+            return 2
+        print()
+        print(f"Tags removed: {stats.get('removed', 0)}; kept: {sum(kept.values())} ("
+              + ", ".join(f"{n} {why}" for why, n in kept.items() if n) + ")")
+        _print_diff(diff, dry)
     return status
+
+
+def _print_diff(diff: list[str], dry: bool) -> None:
+    if not diff:
+        print("No source changes.")
+        return
+    print("Diff (dry run, nothing written):" if dry else "Diff (written):")
+    sys.stdout.writelines(diff)
+    if not diff[-1].endswith(chr(10)):
+        print()

@@ -58,9 +58,10 @@ Steps are plain Playwright actions: `goto`, `click`, `click_all` (with `limit`, 
 ## Version change workflow (upgrade or downgrade)
 
 ```bash
-# 1. On the CURRENT Streamlit version: map every hash to its element
-uv run st-emotion-css snapshot
-git add .st-emotion-css/map.json && git commit -m "emotion-css snapshot"
+# 1. On the CURRENT Streamlit version: map every hash to its element and tag every rule
+uv run st-emotion-css snapshot --tag --dry-run   # optional: show the diff, write nothing
+uv run st-emotion-css snapshot --tag
+git add -A && git commit -m "emotion-css snapshot and tags"
 
 # 2. Change Streamlit: upgrade...
 uv add "streamlit==1.68.0"
@@ -68,13 +69,27 @@ uv add "streamlit==1.68.0"
 uv add "streamlit==1.67.0"
 #    Then update every other pin too (requirements.txt, Dockerfile, ...): see below.
 
-# 3. Preview, then write the new hashes (and refresh the map for next time)
+# 3. Preview, then write the new hashes (tags are updated too) and refresh the map
 uv run st-emotion-css fix --dry-run
 uv run st-emotion-css fix --resnapshot
 
-# 4. Recheck: live check, and flag rules whose element was never seen
-uv run st-emotion-css recheck
+# 4. Recheck live; remove the tag of every rule the check confirms at its location
+uv run st-emotion-css recheck --untag-confirmed --dry-run   # optional preview
+uv run st-emotion-css recheck --untag-confirmed
+
+# 5. Humans: search the code for the tag property (grep -rn -- "--app-css" .).
+#    Every tag still there marks a rule that needs a look.
 ```
+
+### Tags and the JSON map: two readers
+
+The **tags** (a CSS custom property inside each hash rule, `--app-css` by default; set `tag_prop`) are for **humans** who read the code and fix styles. The **JSON map** (`.st-emotion-css/map.json`) is for the **tool**: it stores each hash's live elements so `fix` can re-find them. Use both. Tags exist during a version change and are removed once a rule is confirmed fixed, so the tags left in the code are the to-do list.
+
+- **`snapshot --tag`** writes a tag into every active hash rule that has none, after building the map. Format: `"<file>[ <description>] <hashes>[ @ <location>]"`. The description is the comment directly above the rule, word for word (left out when there is none, never invented); the location is the anchor from the map. Allowlisted rules get their label at the end (for example `previous version rule`). Existing tags are never duplicated or reformatted, and `unused` tags are left as they are. `--dry-run` prints the diff and writes neither the sources nor the map. Files with CRLF line endings are refused, and a Python file that would stop parsing is not written.
+- **`fix`** keeps updating the hashes inside tags.
+- **`recheck --untag-confirmed`** removes the tag line from each rule the live check confirms present at its location on the current version. It **keeps** tags on rules that are not seen, `unused`, allowlisted or ambiguous in the map, and on rules whose element is not found at its location. Only the tag line is removed; the rest of the CSS stays byte-identical. `--dry-run` prints the diff.
+- **Previous-version comments (permanent).** For allowlisted `known_not_seen` rules that really are not seen, `snapshot --tag` also writes a plain comment directly above the rule, for example `/* previous version rule: .ig7yu6 */`, once (never duplicated). **No command ever removes these comments**, and no command removes any other human comment.
+- **`inventory` and "missed" rules.** `inventory` lists every active `.st-emotion-cache-*` rule as tagged, previous-version comment (no tag), confirmed in the map (tag removed after the rule was confirmed), or **MISSED**: no tag, no previous-version comment and not confirmed in the map. Missed rules are listed with file, line and selector. `inventory --fail-on-untagged` exits 1 while any rule is missed. Fix them with `snapshot --tag`.
 
 After changing the Streamlit version, update **every** pin so the deployed version matches the one the fix ran on: `pyproject.toml`/`uv.lock` (via `uv add streamlit==<version>`), `requirements.txt`, the `Dockerfile` or any other deployment pin. Check them with `grep -rn streamlit pyproject.toml requirements.txt Dockerfile`.
 
@@ -102,17 +117,17 @@ known_not_seen = [
 | Command | What it does |
 |---|---|
 | `st-emotion-css init [--force]` | Write a starter config |
-| `st-emotion-css inventory [--fail-on-untagged]` | List tagged and untagged hash rules (no browser) |
+| `st-emotion-css inventory [--fail-on-untagged] [--map FILE]` | List every hash rule: tagged, previous-version comment, confirmed, or MISSED (no browser) |
 | `st-emotion-css check` | Inventory, then check tagged rules in the live app |
-| `st-emotion-css recheck` | `check`, plus the **not seen** report |
-| `st-emotion-css snapshot [--map FILE]` | Map hashes to elements before a version change |
+| `st-emotion-css recheck [--untag-confirmed] [--dry-run]` | `check`, plus the **not seen** report; optionally remove the tags of confirmed rules |
+| `st-emotion-css snapshot [--map FILE] [--tag] [--dry-run]` | Map hashes to elements before a version change; `--tag` also tags every untagged rule |
 | `st-emotion-css fix [--map FILE] [--dry-run] [--resnapshot]` | Rewrite changed hashes after a version change |
 
 Shared flags: `[paths...]`, `--files`, `--config`, `--tag-prop`, `--url`, `--no-start`, `--viewport 1280x900,390x844`, `--state a,b` (alias `--scenarios`; default: every configured state), `--timeout`, `--screenshots DIR`, and `--dump FILE`.
 
 The flag style of the original `tools/check_emotion_css.py` still works: `--inventory-only`, `--snapshot[=FILE]`, `--fix[=FILE]`, and no flag for a live check.
 
-**Exit codes:** 0 clean; 1 something flagged (untagged rules with `--fail-on-untagged`, missing tagged rules, an unmapped active rule after a snapshot, `ambiguous`/`unresolved`/`not_in_map` after a fix, or **not seen** rules on recheck); 2 setup errors (no files, bad config or map, the app didn't start, Playwright missing or failing).
+**Exit codes:** 0 clean; 1 something flagged (missed rules with `--fail-on-untagged`, missing tagged rules, an unmapped active rule after a snapshot, `ambiguous`/`unresolved`/`not_in_map` after a fix, or **not seen** rules on recheck); 2 setup errors (no files, bad config or map, the app didn't start, Playwright missing or failing).
 
 ## Examples
 
