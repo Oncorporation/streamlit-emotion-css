@@ -1,4 +1,14 @@
+<p align="center">
+  <img src="assets/banner.svg" alt="streamlit-emotion-css" width="100%">
+</p>
+
+<p align="center">
+  <img src="assets/logo.svg" alt="streamlit-emotion-css logo" width="96" height="96">
+</p>
+
 # streamlit-emotion-css
+
+**Works with** Claude Code, GitHub Copilot, Codex, Cursor, Cline, Amp and any client that reads [Agent Skills](https://agentskills.io) or `AGENTS.md`. See [Install the agent skill](#install-the-agent-skill).
 
 Keep Streamlit `.st-emotion-cache-*` CSS selectors working when you change Streamlit versions, whether you upgrade or downgrade.
 
@@ -11,6 +21,11 @@ Streamlit's emotion-cache class hashes change between versions and with theme co
 
 App-specific details live in one config file, `.st-emotion-css.toml`, which your coding agent fills in from your Streamlit code (see [the skill](skills/streamlit-emotion-css/SKILL.md)). The tool itself stays generic.
 
+<p align="center">
+  <img src="assets/before-after.png" alt="Wrdler on Streamlit 1.67.0: broken grid with old hashes next to the repaired grid after st-emotion-css fix" width="100%">
+</p>
+<p align="center"><em>Wrdler on Streamlit 1.67.0: the grid collapses with the previous version's hashes (left) and is repaired by <code>st-emotion-css fix</code> (right).</em></p>
+
 ## Install
 
 Install it into the **same environment as your app**. The hashes depend on the Streamlit version installed there, and the map records that version.
@@ -21,6 +36,35 @@ uv run python -m playwright install chromium       # once
 ```
 
 `inventory` works without the `[browser]` extra (Playwright). Python 3.10+.
+
+## Install the agent skill
+
+The skill is one file, [`skills/streamlit-emotion-css/SKILL.md`](skills/streamlit-emotion-css/SKILL.md). It tells your coding agent how to set up the config and run the version-change workflow. It still needs the CLI above to be installed in your app's environment.
+
+```bash
+npx skills add Oncorporation/streamlit-emotion-css
+```
+
+That uses the `skills` CLI via npx. It copies the skill into `./.agents/skills/streamlit-emotion-css` of the current project (the shared folder Cursor, Amp, Cline and Codex read). For other agents, or to install it yourself, copy **only** the skill folder:
+
+```bash
+git clone --depth 1 https://github.com/Oncorporation/streamlit-emotion-css.git /tmp/streamlit-emotion-css
+SKILL=/tmp/streamlit-emotion-css/skills/streamlit-emotion-css
+
+# Claude Code: user-wide, or for this project
+mkdir -p ~/.claude/skills && cp -R "$SKILL" ~/.claude/skills/
+mkdir -p .claude/skills   && cp -R "$SKILL" .claude/skills/
+
+# GitHub Copilot: this project, or user-wide
+mkdir -p .github/skills   && cp -R "$SKILL" .github/skills/
+mkdir -p ~/.copilot/skills && cp -R "$SKILL" ~/.copilot/skills/
+
+# Agents store (Codex, Cline, Amp, Copilot): this project, or user-wide
+mkdir -p .agents/skills   && cp -R "$SKILL" .agents/skills/
+mkdir -p ~/.agents/skills && cp -R "$SKILL" ~/.agents/skills/
+```
+
+**Cursor** reads [`AGENTS.md`](AGENTS.md) from the project root. Copy it into your app's repo, or point your Cursor rules at it.
 
 ## Configure
 

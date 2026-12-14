@@ -1,0 +1,37 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 640" width="1280" height="640" role="img" aria-label="streamlit-emotion-css banner">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#0E1117"/>
+      <stop offset="1" stop-color="#1B1F2B"/>
+    </linearGradient>
+  </defs>
+  <rect width="1280" height="640" fill="url(#bg)"/>
+  <g stroke="#2A2F3D" stroke-width="1" opacity="0.5">
+    <path d="M0 80 H1280 M0 160 H1280 M0 240 H1280 M0 320 H1280 M0 400 H1280 M0 480 H1280 M0 560 H1280"/>
+    <path d="M80 0 V640 M160 0 V640 M240 0 V640 M320 0 V640 M400 0 V640 M480 0 V640 M560 0 V640 M640 0 V640 M720 0 V640 M800 0 V640 M880 0 V640 M960 0 V640 M1040 0 V640 M1120 0 V640 M1200 0 V640"/>
+  </g>
+  <rect x="0" y="0" width="12" height="640" fill="#FF4B4B"/>
+  <g transform="translate(84 150) scale(0.5)">
+  <rect width="512" height="512" rx="112" fill="#12151C"/>
+  <rect x="6" y="6" width="500" height="500" rx="106" fill="none" stroke="#2A2F3D" stroke-width="4"/>
+  <g transform="translate(14 14)" stroke="#FF4B4B" stroke-width="30" stroke-linecap="round" fill="none">
+    <path d="M198 128 L198 316 M284 128 L284 316"/>
+    <path d="M118 188 L364 188 M118 268 L364 268"/>
+  </g>
+  <circle cx="372" cy="364" r="62" fill="#12151C"/>
+  <circle cx="372" cy="364" r="48" fill="#3DD68C"/>
+  <path d="M348 364 L367 383 L399 346" fill="none" stroke="#12151C" stroke-width="14" stroke-linecap="round" stroke-linejoin="round"/>
+  </g>
+  <g font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, 'DejaVu Sans Mono', monospace">
+    <text x="392" y="226" fill="#FFFFFF" font-size="76" font-weight="700">st-emotion-<tspan fill="#FF4B4B">css</tspan></text>
+    <text x="394" y="288" fill="#B6BCCB" font-size="30">Selectors that survive Streamlit upgrades</text>
+    <rect x="392" y="372" width="332" height="64" rx="12" fill="#12151C" stroke="#3A4052" stroke-width="2"/>
+    <text x="414" y="411" fill="#FF8A8A" font-size="22">.st-emotion-cache-1x2y3z</text>
+    <path d="M414 404 H702" stroke="#FF8A8A" stroke-width="2" opacity="0.8"/>
+    <path d="M752 404 H796 M780 388 L798 404 L780 420" fill="none" stroke="#8B93A7" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/>
+    <rect x="830" y="372" width="332" height="64" rx="12" fill="#12151C" stroke="#3DD68C" stroke-width="2"/>
+    <text x="852" y="411" fill="#3DD68C" font-size="22">.st-emotion-cache-9k8j7h</text>
+    <text x="394" y="476" fill="#8B93A7" font-size="20">1.67</text>
+    <text x="832" y="476" fill="#8B93A7" font-size="20">1.68</text>
+  </g>
+</svg>

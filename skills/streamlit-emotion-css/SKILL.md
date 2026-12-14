@@ -6,6 +6,10 @@ description: >-
   downgrade), theme change, or deploy to a different host (e.g. a Docker
   Hugging Face Space), or before changing the Streamlit version so the hashes
   can be repaired automatically afterward. Uses the st-emotion-css CLI.
+license: Apache-2.0
+compatibility: Requires Python 3.10+ and a Streamlit app. Needs the streamlit-emotion-css CLI installed in the app's environment; snapshot, fix and recheck also need Playwright with Chromium (the [browser] extra).
+metadata:
+  version: "0.1.0"
 ---
 # Maintaining Streamlit `.st-emotion-cache-*` CSS with `st-emotion-css`
 

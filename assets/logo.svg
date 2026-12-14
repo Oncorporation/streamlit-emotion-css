@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512" role="img" aria-label="streamlit-emotion-css logo">
+  <rect width="512" height="512" rx="112" fill="#12151C"/>
+  <rect x="6" y="6" width="500" height="500" rx="106" fill="none" stroke="#2A2F3D" stroke-width="4"/>
+  <g transform="translate(14 14)" stroke="#FF4B4B" stroke-width="30" stroke-linecap="round" fill="none">
+    <path d="M198 128 L198 316 M284 128 L284 316"/>
+    <path d="M118 188 L364 188 M118 268 L364 268"/>
+  </g>
+  <circle cx="372" cy="364" r="62" fill="#12151C"/>
+  <circle cx="372" cy="364" r="48" fill="#3DD68C"/>
+  <path d="M348 364 L367 383 L399 346" fill="none" stroke="#12151C" stroke-width="14" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>
