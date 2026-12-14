@@ -45,7 +45,19 @@ The skill is one file, [`skills/streamlit-emotion-css/SKILL.md`](skills/streamli
 npx skills add Oncorporation/streamlit-emotion-css
 ```
 
-That uses the `skills` CLI via npx. It copies the skill into `./.agents/skills/streamlit-emotion-css` of the current project (the shared folder Cursor, Amp, Cline and Codex read). For other agents, or to install it yourself, copy **only** the skill folder:
+That uses the `skills` CLI via npx. It copies the skill into `./.agents/skills/streamlit-emotion-css` of the current project (the shared folder Cursor, Amp, Cline and Codex read). For other agents, or to install it yourself, copy **only** the skill folder (see the commands after the next block).
+
+To install it user-wide instead, add `-g`. **VS Code and Visual Studio** use the skill through GitHub Copilot, which the `skills` CLI lists as "GitHub Copilot" (agent id `github-copilot`). It only detects it automatically when `~/.copilot` exists, so name it:
+
+```bash
+npx skills add Oncorporation/streamlit-emotion-css -g                      # user-wide, pick agents
+npx skills add Oncorporation/streamlit-emotion-css -g -a github-copilot    # VS Code / Visual Studio (Copilot): ~/.copilot/skills
+npx skills add Oncorporation/streamlit-emotion-css -g -a '*' -y            # every supported agent, no prompts
+```
+
+On Windows `~/.copilot/skills` is `%USERPROFILE%\.copilot\skills`. For a repo shared with others, or if your Visual Studio version doesn't pick up the user-wide folder, copy the skill into the repo's `.github/skills/` (below), which Copilot reads in any editor.
+
+Manual copy:
 
 ```bash
 git clone --depth 1 https://github.com/Oncorporation/streamlit-emotion-css.git /tmp/streamlit-emotion-css
