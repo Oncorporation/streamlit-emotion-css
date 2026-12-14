@@ -8,9 +8,9 @@
 
 # streamlit-emotion-css
 
-**Works with** Claude Code, GitHub Copilot, Codex, Cursor, Cline, Amp and any client that reads [Agent Skills](https://agentskills.io) or `AGENTS.md`. See [Install the agent skill](#install-the-agent-skill).
+Upgrade Streamlit without breaking your custom CSS. `streamlit-emotion-css` is an open-source command-line tool plus an agent skill that records the `.st-emotion-cache-*` selectors your styles rely on before a version change, then rewrites them to the new hashes afterward, so you can stop pinning old versions.
 
-Keep Streamlit `.st-emotion-cache-*` CSS selectors working when you change Streamlit versions, whether you upgrade or downgrade.
+**Works with** Claude Code, GitHub Copilot, Codex, Cursor, Cline, Amp and any client that reads [Agent Skills](https://agentskills.io) or `AGENTS.md`. See [Install the agent skill](#install-the-agent-skill).
 
 Streamlit's emotion-cache class hashes change between versions and with theme colors. If your custom CSS targets them, a version change silently breaks your layout. `st-emotion-css` is a small command-line tool, plus an agent skill, that does the following:
 
