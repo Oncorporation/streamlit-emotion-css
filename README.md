@@ -1,9 +1,9 @@
 <p align="center">
-  <img src="assets/banner.svg" alt="streamlit-emotion-css" width="100%">
+  <img src="https://raw.githubusercontent.com/Oncorporation/streamlit-emotion-css/main/assets/banner.png" alt="streamlit-emotion-css" width="100%">
 </p>
 
 <p align="center">
-  <img src="assets/logo.svg" alt="streamlit-emotion-css logo" width="96" height="96">
+  <img src="https://raw.githubusercontent.com/Oncorporation/streamlit-emotion-css/main/assets/logo.png" alt="streamlit-emotion-css logo" width="96" height="96">
 </p>
 
 # streamlit-emotion-css
@@ -22,7 +22,7 @@ Streamlit's emotion-cache class hashes change between versions and with theme co
 App-specific details live in one config file, `.st-emotion-css.toml`, which your coding agent fills in from your Streamlit code (see [the skill](skills/streamlit-emotion-css/SKILL.md)). The tool itself stays generic.
 
 <p align="center">
-  <img src="assets/before-after.png" alt="Wrdler on Streamlit 1.67.0: broken grid with old hashes next to the repaired grid after st-emotion-css fix" width="100%">
+  <img src="https://raw.githubusercontent.com/Oncorporation/streamlit-emotion-css/main/assets/before-after.png" alt="Wrdler on Streamlit 1.67.0: broken grid with old hashes next to the repaired grid after st-emotion-css fix" width="100%">
 </p>
 <p align="center"><em>Wrdler on Streamlit 1.67.0: the grid collapses with the previous version's hashes (left) and is repaired by <code>st-emotion-css fix</code> (right).</em></p>
 

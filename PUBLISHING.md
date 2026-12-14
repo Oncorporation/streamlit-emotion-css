@@ -2,18 +2,10 @@
 
 This follows the same approach as [Oncorporation/filesystem_server](https://github.com/Oncorporation/filesystem_server), without the MCP Registry steps. Pushing a `v*` tag runs `.github/workflows/publish.yml`. The workflow builds with `python -m build`, publishes with `pypa/gh-action-pypi-publish` using **PyPI Trusted Publisher (OIDC)** (no token secret; `skip-existing: true`), then polls pypi.org until the new version is visible. A manual `workflow_dispatch` run uses the version in `pyproject.toml`.
 
-## First release (manual, once)
-GitHub Actions can't create a new PyPI project, so upload the first release by hand:
+## First release
+Done: 0.1.0 was published on Dec 14, 2026 through a PyPI pending publisher, so no token or manual upload was needed. For a brand-new project, add a pending publisher at https://pypi.org/manage/account/publishing/ (owner `Oncorporation`, repository `streamlit-emotion-css`, workflow `publish.yml`, environment blank), then run the workflow.
 
-```bash
-rm -rf dist build *.egg-info
-python -m pip install --upgrade build twine
-python -m build
-python -m twine check dist/*
-python -m twine upload dist/*      # PyPI username __token__, password = an API token
-```
-
-Then, on PyPI: open the project, go to **Settings → Publishing → Add a new publisher → GitHub**, and enter owner `Oncorporation`, repository `streamlit-emotion-css`, workflow `publish.yml`, environment blank. After that, CI publishes every tag.
+PyPI never accepts the same version twice, even after a deletion, so every fix to the package page needs a version bump. The README uses absolute `raw.githubusercontent.com` image URLs so images render on PyPI.
 
 ## Every later release
 1. Bump `version` in `pyproject.toml` and `__version__` in `src/st_emotion_css/__init__.py`.

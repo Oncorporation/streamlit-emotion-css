@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "streamlit-emotion-css"
-version = "0.1.0"
+version = "0.1.1"
 description = "Keep Streamlit .st-emotion-cache-* CSS selectors working across Streamlit version changes: inventory, live check, snapshot, fix, recheck."
 readme = "README.md"
 requires-python = ">=3.10"
